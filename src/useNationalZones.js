@@ -1,0 +1,3 @@
+import {useEffect,useState} from 'react';
+import {loadMunicipalityZones,coverage} from './lib/nationalZones';
+export default function useNationalZones(city){const [state,setState]=useState({city,status:'loading'}),[retry,setRetry]=useState(0);useEffect(()=>{let alive=true;if(!coverage[city]){setState({city,status:'unavailable'});return}setState({city,status:'loading'});loadMunicipalityZones(city).then(()=>{if(alive)setState({city,status:'ready'})}).catch(()=>{if(alive)setState({city,status:'error'})});return()=>{alive=false}},[city,retry]);return {status:state.city===city?state.status:'loading',count:coverage[city]||0,retry:()=>setRetry(n=>n+1)}}

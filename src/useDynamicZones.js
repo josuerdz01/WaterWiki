@@ -1,0 +1,4 @@
+import {useEffect,useState} from 'react';
+import {zones} from './data';
+export function mergeCommunityZones(rows){let changed=false;for(const z of rows){if(!z||!Number.isInteger(z.id)||!z.dynamic)continue;const old=zones.find(x=>x.id===z.id);if(!old){zones.push(z);changed=true}else if(JSON.stringify(old)!==JSON.stringify(z)){Object.assign(old,z);changed=true}}if(changed)window.dispatchEvent(new Event('waterwiki:zones'));}
+export default function useDynamicZones(){const [revision,R]=useState(0);useEffect(()=>{let closed=false;const update=()=>R(n=>n+1);const refresh=async()=>{try{const r=await fetch('/api/zones',{cache:'no-store'});if(r.ok){const rows=await r.json();if(!closed&&Array.isArray(rows))mergeCommunityZones(rows)}}catch{}};window.addEventListener('waterwiki:zones',update);refresh();const timer=setInterval(refresh,15000);return()=>{closed=true;clearInterval(timer);window.removeEventListener('waterwiki:zones',update)}},[]);return revision}

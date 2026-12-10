@@ -1,0 +1,31 @@
+{
+  "features": 4164,
+  "municipalities": {
+    "Abasolo": 6,
+    "Apodaca": 621,
+    "Cadereyta Jiménez": 155,
+    "Ciénega de Flores": 53,
+    "El Carmen": 38,
+    "García": 229,
+    "General Escobedo": 288,
+    "General Zuazua": 61,
+    "Guadalupe": 489,
+    "Hidalgo": 20,
+    "Juárez": 260,
+    "Monterrey": 869,
+    "Pesquería": 67,
+    "Salinas Victoria": 55,
+    "San Nicolás de los Garza": 324,
+    "San Pedro Garza García": 223,
+    "Santa Catarina": 279,
+    "Santiago": 127
+  },
+  "sourceSha256": "f80b21411e9433e451b52f7cacb6721c19d8901196b5c469ad8ee4c2eba3c6a3",
+  "simplificationMetres": 2,
+  "bounds": [
+    -100.81027214492363,
+    25.25981094128435,
+    -99.74601774269917,
+    26.212360564054965
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "features": 1543,
+  "municipalities": {
+    "Azcapotzalco": 88,
+    "Benito Juárez": 53,
+    "Coyoacán": 98,
+    "Cuajimalpa de Morelos": 45,
+    "Cuauhtémoc": 33,
+    "Gustavo A. Madero": 179,
+    "Iztacalco": 38,
+    "Iztapalapa": 198,
+    "La Magdalena Contreras": 42,
+    "Miguel Hidalgo": 86,
+    "Milpa Alta": 36,
+    "Tlalpan": 159,
+    "Tláhuac": 81,
+    "Venustiano Carranza": 67,
+    "Xochimilco": 115,
+    "Álvaro Obregón": 225
+  },
+  "sourceSha256": "998eef58005f0359733bd7859bbca4913be1fea789e2c86798c0434eb92a861f",
+  "simplificationMetres": 2,
+  "bounds": [
+    -99.34090038488888,
+    19.13009164821712,
+    -98.94722042046348,
+    19.579961065738917
+  ]
+}
