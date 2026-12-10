@@ -1,5 +1,7 @@
 # WaterWiki
 
+**Despliegue independiente en AWS Amplify:** esta rama incorpora DynamoDB, S3 y Secrets Manager, sin siembra de datos de prueba. Consulta [AWS_SETUP.md](AWS_SETUP.md).
+
 **Observa y documenta cómo cambia el agua en tu comunidad.**
 
 WaterWiki es una plataforma comunitaria nacida ante la crisis del agua en Guadalajara. Reúne fotografías y observaciones en un mapa y una línea del tiempo para consultar muestras por colonia o municipio. Su buscador permite ubicar los **2,478 municipios y demarcaciones de México**; las muestras de demostración se concentran en Guadalajara.

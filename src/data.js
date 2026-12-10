@@ -23,7 +23,7 @@ export const gdlDemoReports=Array.from({length:7},(_,zoneIndex)=>Array.from({len
   const hour=String(9+(i%2)*7).padStart(2,'0'),minute=String((i*7+zoneIndex*3)%60).padStart(2,'0');
   return {id:`demo-gdl-v2-${100+zoneIndex}-${i}`,zone,state,date:`${datePart}T${hour}:${minute}:00-06:00`,note:`Escenario ficticio de apariencia ${labels[state].toLowerCase()}. Imagen reutilizada para probar el histórico; no corresponde a una muestra tomada en esta colonia.`,demo:true,source:'Escenario de prueba',photo:`/demo/user/agua-${String(imageNumber).padStart(2,'0')}.jpeg`,photoCredit:'Imagen proporcionada para la demo',photoSource:'/demo/user/SOURCES.md'};
 })).flat();
-export const initialReports=[...gdlDemoReports,...cdmxReports];
+export const initialReports=import.meta.env?.VITE_REAL_DATA_ONLY==='true'?[]:[...gdlDemoReports,...cdmxReports];
 
 // Lafayette belongs to Americana in this source. Keep prior stored reports accessible.
 export const canonicalReport=r=>r.zone===101?{...r,zone:100}:r;

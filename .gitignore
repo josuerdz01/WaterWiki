@@ -8,3 +8,7 @@ runtime/
 
 work/
 worker/assets.generated.js
+
+.amplify-hosting/
+.aws-deploy.json
+.env.aws

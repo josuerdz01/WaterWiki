@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+project_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+export AWS_CONFIG_FILE="$project_root/work/aws/config"
+export AWS_SHARED_CREDENTIALS_FILE="$project_root/work/aws/credentials"
+export AWS_LOGIN_CACHE_DIRECTORY="$project_root/work/aws/login"
+export AWS_PROFILE="${AWS_PROFILE:-waterwiki}"
+exec "$@"
