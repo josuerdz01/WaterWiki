@@ -8,3 +8,5 @@ runtime/
 
 work/
 worker/assets.generated.js
+
+/node_modules

@@ -44,4 +44,3 @@ export const metropolitanDemoReports=['mty','cdmx'].flatMap(city=>metropolitanDe
  return {id:`demo-${city}-polygons-v3-${zone.id}-${i}`,zone:zone.id,state,date:`${datePart}T${String(10+k%7).padStart(2,'0')}:30:00-06:00`,demo:true,note:'Escenario ficticio para verificar cobertura e histórico.',source:'Escenario de prueba',photo:`/demo/user/agua-${String(imageNumber).padStart(2,'0')}.jpeg`,photoCredit:'Imagen proporcionada para la demo',photoSource:'/demo/user/SOURCES.md'};
 })));
 export const initialReports=[...metropolitanDemoReports,...gdlDemoReports];
-
