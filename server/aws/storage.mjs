@@ -3,6 +3,13 @@ import {DynamoDBDocumentClient, QueryCommand, GetCommand, PutCommand, TransactWr
 import {S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, HeadBucketCommand} from '@aws-sdk/client-s3';
 import {SecretsManagerClient, GetSecretValueCommand} from '@aws-sdk/client-secrets-manager';
 import {ApiError} from '../ai.mjs';
+import {createHash} from 'node:crypto';
+import {cities} from '../../src/data.js';
+
+function publicCommunityZone(zone) {
+  if (zone.coordinateExpiresAt < Date.now()) return {...zone, lat: cities.find(c => c.id === zone.city)?.center.lat, lng: cities.find(c => c.id === zone.city)?.center.lng, needsLocationRefresh: true};
+  return zone;
+}
 
 export function createStorage(config, clients = {}) {
   const options = {region: config.region};
@@ -10,6 +17,14 @@ export function createStorage(config, clients = {}) {
   const s3 = clients.s3 || new S3Client(options);
   const secrets = clients.secrets || new SecretsManagerClient(options);
   const pending = config.pendingTable, reports = config.reportsTable, bucket = config.photoBucket;
+  async function feed(kind) {
+    let cursor, output = [];
+    do {
+      const result = await db.send(new QueryCommand({TableName: reports, IndexName: 'feed', KeyConditionExpression: '#kind = :kind', ExpressionAttributeNames: {'#kind': 'kind'}, ExpressionAttributeValues: {':kind': kind}, ScanIndexForward: false, ExclusiveStartKey: cursor}));
+      output.push(...(result.Items || [])); cursor = result.LastEvaluatedKey;
+    } while (cursor);
+    return output;
+  }
   return {
     async check() {
       await Promise.all([
@@ -24,13 +39,20 @@ export function createStorage(config, clients = {}) {
       catch { throw new Error('Invalid OpenAI secret format'); }
     },
     async list() {
-      let cursor, output = [];
-      do {
-        const result = await db.send(new QueryCommand({TableName: reports, IndexName: 'feed', KeyConditionExpression: '#kind = :kind', ExpressionAttributeNames: {'#kind': 'kind'}, ExpressionAttributeValues: {':kind': 'report'}, ScanIndexForward: false, ExclusiveStartKey: cursor}));
-        output.push(...(result.Items || []).map(item => item.report));
-        cursor = result.LastEvaluatedKey;
-      } while (cursor);
-      return output;
+      return (await feed('report')).map(item => item.report);
+    },
+    async zones() { return (await feed('zone')).map(item => publicCommunityZone(item.zone)); },
+    async registerZone(zone) {
+      // Stable numeric IDs stay below national catalog IDs. A hash collision fails closed.
+      const id = 2000000000 + Number.parseInt(createHash('sha256').update(zone.placeId).digest('hex').slice(0, 10), 16);
+      const key = `zone:${id}`;
+      const previous = (await db.send(new GetCommand({TableName: reports, Key: {id: key}, ConsistentRead: true}))).Item;
+      if (previous && previous.placeId !== zone.placeId) throw new ApiError(409, 'No se pudo identificar la colonia. Intenta con otra ubicación.');
+      const saved = previous ? {...previous.zone, lat: zone.lat, lng: zone.lng, coordinateExpiresAt: zone.coordinateExpiresAt} : {...zone, id};
+      try {
+        await db.send(new PutCommand({TableName: reports, Item: {id: key, kind: 'zone', placeId: zone.placeId, createdAt: previous?.createdAt || new Date().toISOString(), zone: saved}, ConditionExpression: 'attribute_not_exists(id) OR placeId = :place', ExpressionAttributeValues: {':place': zone.placeId}}));
+      } catch (error) { if (error.name === 'ConditionalCheckFailedException') throw new ApiError(409, 'No se pudo identificar la colonia. Intenta con otra ubicación.'); throw error; }
+      return publicCommunityZone(saved);
     },
     async ticket(token) {
       return (await db.send(new GetCommand({TableName: pending, Key: {id: `ticket:${token}`}, ConsistentRead: true}))).Item;

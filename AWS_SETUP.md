@@ -1,6 +1,6 @@
 # WaterWiki en AWS Amplify
 
-Esta rama adapta la versión pública de `josuerdz01/WaterWiki` para iniciar un registro real independiente. No importa ni siembra datos del prototipo. Conserva el desarrollo local y el Worker anterior; `build:amplify` produce el despliegue de AWS.
+Esta rama adapta la versión local publicada en `feature/waterwiki-publicada` de `josuerdz01/WaterWiki`, cuyo build fue contrastado byte por byte con waterwiki.nicelemur6.chatgpt.site para iniciar un registro real independiente. No importa ni siembra datos del prototipo. Conserva el desarrollo local y el Worker anterior; `build:amplify` produce el despliegue de AWS.
 
 ## Arquitectura
 
@@ -73,7 +73,8 @@ Las pruebas `npm run verify:aws` usan servicios simulados y HTTP real en localho
 
 ## Operación
 
-- Límite inicial: 20 solicitudes de IA por ventana de cinco minutos por origen de red, más 100 solicitudes totales por día UTC compartidas entre análisis y chat. `WATERWIKI_DAILY_AI_LIMIT` permite ajustar el total; requiere reconstrucción. El límite compartido se mantiene aunque cambie la instancia o el cliente manipule encabezados de red.
+- Límite inicial: 20 solicitudes de IA por ventana de cinco minutos por origen de red, más 100 solicitudes totales por día UTC compartidas entre análisis y resúmenes de panorama. `WATERWIKI_DAILY_AI_LIMIT` permite ajustar el total; requiere reconstrucción. El límite compartido se mantiene aunque cambie la instancia o el cliente manipule encabezados de red.
+- Se conservan las rutas `/explorar`, `/panorama` y `/como-funciona`, el catálogo nacional y las colonias aportadas mediante Google Maps. Las colonias comunitarias se conservan como entidades separadas de las muestras en DynamoDB.
 - No hay cuentas de participantes en la versión base: los aportes son públicos tras confirmación, no se verifica identidad. No se certifica que una foto corresponda a una colonia ni la potabilidad del agua. Esto debe considerarse al interpretar el registro.
 - Los reportes incluyen la versión y fecha del consentimiento y del análisis. No se guardan coordenadas del usuario ni su IP en el reporte. Las notas y fotografías son públicas: la interfaz pide evitar personas y datos personales.
 - Para retirar un reporte, localiza su `id` en DynamoDB, toma la ruta `report.photo`, elimina el registro y las versiones del objeto correspondiente en S3. La entrega de imágenes puede permanecer en caché hasta una hora. No hay panel de moderación en esta rama.

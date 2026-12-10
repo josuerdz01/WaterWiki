@@ -2,13 +2,16 @@ import express from 'express';
 import {createHash} from 'node:crypto';
 import {isIP} from 'node:net';
 import {ApiError, createAI, validatePhoto, photoHash} from '../ai.mjs';
-import {zones, cities, canonicalReport} from '../../src/data.js';
-import {chatContext} from '../chat-context.mjs';
+import {zones, canonicalReport} from '../../src/data.js';
+import {ensureNationalCity, ensureNationalZone} from '../national-zones.mjs';
+import {mergeZones, validateZone} from '../dynamic-zones.mjs';
+import {reportView, reportQuery} from '../report-view.mjs';
+import {summaryContext, summarizePanorama} from '../panorama-summary.mjs';
 
 const consentVersion = 'public-water-sample-v1';
 const validToken = value => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value);
 const safe = fn => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
-export function createApp({storage, config, aiFactory = createAI, logger = console}) {
+export function createApp({storage, config, aiFactory = createAI, logger = console, loadCatalog = async () => []}) {
   const app = express();
   app.disable('x-powered-by');
   let keyCache;
@@ -35,7 +38,7 @@ export function createApp({storage, config, aiFactory = createAI, logger = conso
     const hash = createHash('sha256').update(`${day}:${address}`).digest('hex');
     await storage.rate([
       {id: `${action}:${window}:${hash}`, count: 20, expiresAt: (window + 2) * 300},
-      {id: `ai:${day}:global`, count: config.dailyAiLimit || 100, expiresAt: (day + 2) * 86400},
+      {id: `${action === 'zones' ? 'zones' : 'ai'}:${day}:global`, count: action === 'zones' ? 1000 : config.dailyAiLimit || 100, expiresAt: (day + 2) * 86400},
     ], now);
   }
   app.get('/api/health', safe(async (_req, res) => {
@@ -45,7 +48,34 @@ export function createApp({storage, config, aiFactory = createAI, logger = conso
     res.status(ready ? 200 : 503).json({ready, storage: 'aws', mode: 'real', aiConfigured: ai.configured, mapsConfigured: config.mapsConfigured === true});
   }));
   app.get('/api/ai/status', safe(async (_req, res) => res.json({configured: (await model()).configured, storage: 'aws', mode: 'real'})));
-  app.get('/api/reports', safe(async (_req, res) => res.json((await storage.list()).filter(r => r.demo === false).map(canonicalReport))));
+  let zoneCache = {rows: [], until: 0}, zonePending;
+  async function communityZones() {
+    if (zoneCache.until < Date.now()) {
+      zonePending ||= storage.zones().then(rows => {zoneCache = {rows, until: Date.now() + 5000};}).finally(() => {zonePending = null;});
+      await zonePending;
+    }
+    return mergeZones(zoneCache.rows);
+  }
+  async function records() {
+    const rows = (await storage.list()).filter(r => r.demo === false).map(canonicalReport);
+    await Promise.all([...new Set(rows.map(r => r.zone))].map(id => ensureNationalZone(id, loadCatalog)));
+    return rows;
+  }
+  app.get('/api/zones', safe(async (_req, res) => res.json(await communityZones())));
+  app.post('/api/zones', safe(async (req, res) => {
+    const zone = validateZone(req.body);
+    await rate(req, 'zones');
+    const saved = await storage.registerZone(zone);
+    zoneCache.until = 0;
+    mergeZones([saved]);
+    res.status(201).json(saved);
+  }));
+  app.get('/api/reports', safe(async (req, res) => {
+    await communityZones();
+    const query = reportQuery(new URL(req.originalUrl, config.publicOrigin));
+    await ensureNationalCity(query.city, loadCatalog);
+    res.json(reportView(await records(), query));
+  }));
   app.post('/api/analyze', safe(async (req, res) => {
     validatePhoto(req.body.photo);
     await rate(req, 'analyze');
@@ -56,6 +86,8 @@ export function createApp({storage, config, aiFactory = createAI, logger = conso
   }));
   app.post('/api/reports', safe(async (req, res) => {
     const b = req.body;
+    await communityZones();
+    await ensureNationalZone(b.zone, loadCatalog);
     if (!Number.isInteger(b.zone) || !zones.some(z => z.id === b.zone) || b.confirmed !== true || !validToken(b.analysisToken)) throw new ApiError(400, 'Selecciona la colonia y confirma el envío de una fotografía analizada.');
     validatePhoto(b.photo);
     const hash = await photoHash(b.photo);
@@ -88,12 +120,13 @@ export function createApp({storage, config, aiFactory = createAI, logger = conso
     }
     res.status(201).json(report);
   }));
-  app.post('/api/chat', safe(async (req, res) => {
-    const {city, date, question, selected, history = []} = req.body;
-    if (!cities.some(c => c.id === city) || !/^\d{4}-\d{2}-\d{2}$/.test(date || '') || typeof question !== 'string' || !question.trim() || question.length > 2000 || !Array.isArray(history)) throw new ApiError(400, 'Revisa la ciudad, fecha y pregunta.');
-    await rate(req, 'chat');
-    const context = chatContext({city, date, selected, question, records: (await storage.list()).filter(r => r.demo === false)});
-    res.json(await (await model()).chat({question: question.trim(), context, history: history.filter(x => x && typeof x === 'object')}));
+  app.post('/api/panorama-summary', safe(async (req, res) => {
+    await communityZones();
+    await ensureNationalCity(req.body.city, loadCatalog);
+    const rows = await records(), context = summaryContext(req.body, rows);
+    if (!context.estado.muestras) return res.json({text: null, empty: true, context});
+    await rate(req, 'summary');
+    res.json(await summarizePanorama(req.body, rows, await model()));
   }));
   app.get('/media/:id', safe(async (req, res) => {
     if (!/^[a-f0-9-]{64,101}$/.test(req.params.id)) return res.sendStatus(404);

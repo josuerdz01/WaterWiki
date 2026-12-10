@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {demoImageUrl,externalDemoReport} from './src/lib/demoImages.js';
+import {reportView} from './server/report-view.mjs';
+const demo={id:'demo-test',zone:100,date:'2026-10-29',demo:true,photo:'/demo/user/agua-01.jpeg'};
+const real={...demo,id:'real',demo:false,photo:'/media/user-upload'};
+assert.equal(externalDemoReport(real),real);
+assert.equal(externalDemoReport({...real,photo:demo.photo}).photo,demo.photo);
+const rows=reportView([demo,real]);assert.equal(rows[0].photo,demoImageUrl('agua-01.jpeg'));assert.deepEqual(rows[1],real);assert.equal(demo.photo,'/demo/user/agua-01.jpeg');
+assert.equal(reportView([demo],{index:true})[0].photo,demoImageUrl('agua-01.jpeg'));
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+for(let start=1;start<=25;start+=5)await Promise.all(Array.from({length:Math.min(5,26-start)},async(_,i)=>{const name=`agua-${String(start+i).padStart(2,'0')}.jpeg`,response=await fetch(demoImageUrl(name));assert.equal(response.status,200,name);assert.match(response.headers.get('content-type'),/image\/jpeg/);assert.equal(hash(new Uint8Array(await response.arrayBuffer())),hash(await readFile('public/demo/user/'+name)),name)}));
+console.log('PASS: all 25 external images match originals; demo HTTP/index delivery external, user images and stored records unchanged.');

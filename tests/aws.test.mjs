@@ -4,13 +4,16 @@ import {once} from 'node:events';
 import {createApp} from '../server/aws/app.mjs';
 import {createStorage} from '../server/aws/storage.mjs';
 import {ApiError} from '../server/ai.mjs';
+import {readFileSync} from 'node:fs';
 
 const photo = 'data:image/png;base64,' + Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), Buffer.alloc(24)]).toString('base64');
 const config = {publicOrigin: 'https://water.example', mapsConfigured: true, dailyAiLimit: 100};
 function memory() {
-  const tickets = new Map(), reports = new Map(), photos = new Map(), counters = new Map();
+  const tickets = new Map(), reports = new Map(), photos = new Map(), counters = new Map(), community = new Map();
   return {tickets, reports, photos,
     check: async () => {}, apiKey: async () => 'mock-key',
+    zones: async () => [...community.values()],
+    registerZone: async zone => { const previous = community.get(zone.placeId); const saved = {...zone, id: previous?.id || 2000000001 + community.size}; community.set(zone.placeId, saved); return saved; },
     list: async () => [...reports.values()].map(r => r.report),
     report: async id => reports.get(id), ticket: async token => tickets.get(token),
     putTicket: async (token, hash, analysis, expiresAt) => tickets.set(token, {hash, analysis, expiresAt}),
@@ -30,10 +33,11 @@ function memory() {
 const aiFactory = ({apiKey}) => ({configured: !!apiKey, consume() {},
   analyze: async () => {if (!apiKey) throw new ApiError(503, 'Missing key');return {token: crypto.randomUUID(), analysis: {acceptable: true, state: 1, model: 'mock', promptVersion: 'test'}};},
   chat: async ({context}) => ({answer: 'mock', context}),
+  summarize: async () => ({text: 'Sólo registros aportados, sin inferir potabilidad.', model: 'mock'}),
 });
 async function fixture(t, options = {}) {
   const storage = options.storage || memory();
-  const app = createApp({storage, config: {...config, ...options.config}, aiFactory, logger: {error() {}}});
+  const app = createApp({storage, config: {...config, ...options.config}, aiFactory, logger: {error() {}}, loadCatalog: options.loadCatalog});
   const server = app.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(() => new Promise(resolve => {server.close(resolve); server.closeAllConnections();}));
   const url = `http://127.0.0.1:${server.address().port}`;
@@ -130,4 +134,55 @@ test('DynamoDB query follows every page and uses shared TTL/transaction contract
   assert.equal(requests.at(-1).input.TransactItems.length, 2);
   await storage.rate([{id: 'global', count: 100, expiresAt: 456}], 123);
   assert.equal(requests.at(-1).input.TransactItems[0].Update.ExpressionAttributeValues[':limit'], 100);
+});
+test('city index and selected-zone details retain the published API contract', async t => {
+  const f = await fixture(t), token = await f.analyze();
+  const saved = await (await f.call('/api/reports', {zone: 104, confirmed: true, photo, analysisToken: token, note: 'Aporte'})).json();
+  const index = await (await f.call('/api/reports?city=gdl&view=index')).json();
+  assert.equal(index.length, 1); assert.equal(index[0].id, saved.id); assert.equal(index[0].note, undefined);
+  const details = await (await f.call('/api/reports?city=gdl&zone=104')).json();
+  assert.equal(details[0].note, 'Aporte');
+  assert.deepEqual(await (await f.call('/api/reports?city=cdmx&view=index')).json(), []);
+});
+test('community zones persist and can receive a report from another instance', async t => {
+  const f = await fixture(t);
+  const response = await f.call('/api/zones', {city: 'gdl', name: 'Colonia de prueba de integración', placeId: 'valid-place-id-12345', lat: 20.67, lng: -103.35});
+  assert.equal(response.status, 201); const zone = await response.json();
+  const other = await fixture(t, {storage: f.storage});
+  assert.equal((await (await other.call('/api/zones')).json())[0].id, zone.id);
+  assert.equal((await other.call('/api/reports', {zone: zone.id, confirmed: true, photo, analysisToken: await other.analyze()})).status, 201);
+});
+test('panorama handles an empty real registry without a model call', async t => {
+  const f = await fixture(t);
+  const result = await f.call('/api/panorama-summary', {city: 'gdl', selected: 104, date: new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City'}).format(new Date())});
+  assert.equal(result.status, 200); assert.equal((await result.json()).empty, true);
+});
+test('panorama summarizes actual contributions with the current product endpoint', async t => {
+  const f = await fixture(t);
+  await f.call('/api/reports', {zone: 104, confirmed: true, photo, analysisToken: await f.analyze()});
+  const result = await f.call('/api/panorama-summary', {city: 'gdl', selected: 104, date: new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City'}).format(new Date())});
+  assert.equal(result.status, 200); const data = await result.json(); assert.equal(data.context.colonia.reales, 1); assert.equal(data.empty, false);
+});
+test('national catalog zones can be selected and receive real reports', async t => {
+  const row = JSON.parse(readFileSync(new URL('../public/data/national/catalog/mx-01001.json', import.meta.url), 'utf8'))[0];
+  const f = await fixture(t, {loadCatalog: async city => city === 'mx-01001' ? [row] : []});
+  assert.equal((await f.call('/api/reports?city=mx-01001&view=index')).status, 200);
+  const saved = await f.call('/api/reports', {zone: row.id, confirmed: true, photo, analysisToken: await f.analyze()});
+  assert.equal(saved.status, 201);
+  assert.equal((await (await f.call(`/api/reports?city=mx-01001&zone=${row.id}`)).json()).length, 1);
+});
+test('AWS community-zone IDs are stable and expired Google coordinates are withheld', async () => {
+  const items = new Map();
+  const db = {send: async command => {
+    if (command.constructor.name === 'GetCommand') return {Item: items.get(command.input.Key.id)};
+    if (command.constructor.name === 'PutCommand') {items.set(command.input.Item.id, command.input.Item);return {};}
+    if (command.constructor.name === 'QueryCommand') return {Items: [...items.values()]};
+    throw Error('Unexpected command');
+  }};
+  const storage = createStorage({reportsTable: 'reports'}, {db, s3: {}, secrets: {}});
+  const zone = {city: 'gdl', name: 'Colonia de prueba', placeId: 'stable-place-12345', lat: 20.67, lng: -103.35, dynamic: true, coordinateExpiresAt: Date.now() + 60000};
+  const first = await storage.registerZone(zone), second = await storage.registerZone({...zone, name: 'New untrusted name', coordinateExpiresAt: 0});
+  assert.equal(first.id, second.id); assert(first.id < 10000000000000); assert.equal(second.name, first.name);
+  const returned = (await storage.zones())[0]; assert.equal(returned.needsLocationRefresh, true);
+  assert.equal(returned.lat, 20.6736);
 });

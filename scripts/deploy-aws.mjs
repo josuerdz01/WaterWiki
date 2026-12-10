@@ -66,7 +66,7 @@ try {
       let branch;
       try { branch = aws('amplify', 'get-branch', {appId: app.appId, branchName}).branch; }
       catch (error) { if (!error.message.includes('NotFoundException')) throw error; }
-      if (branch) aws('amplify', 'update-branch', {appId: app.appId, branchName, computeRoleArn: outputs.ComputeRoleArn, environmentVariables: env, enableAutoBuild: true});
+      if (branch) aws('amplify', 'update-branch', {appId: app.appId, branchName, computeRoleArn: outputs.ComputeRoleArn, environmentVariables: {...branch.environmentVariables, ...env}, enableAutoBuild: true});
       else aws('amplify', 'create-branch', {appId: app.appId, branchName, stage: 'PRODUCTION', framework: 'Web', computeRoleArn: outputs.ComputeRoleArn, environmentVariables: env, enableAutoBuild: true, enablePullRequestPreview: false});
       const job = aws('amplify', 'start-job', {appId: app.appId, branchName, jobType: 'RELEASE'}).jobSummary;
       state.jobId = job.jobId; save(); console.log(`Build ${job.jobId}: ${job.status}. URL: ${publicOrigin}`);

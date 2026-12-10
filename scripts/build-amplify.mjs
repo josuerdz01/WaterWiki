@@ -18,11 +18,13 @@ await rm('.amplify-hosting', {recursive: true, force: true});
 const compute = '.amplify-hosting/compute/default';
 await mkdir(compute, {recursive: true});
 process.env.VITE_REAL_DATA_ONLY = 'true';
+process.env.VITE_AWS_BACKEND = 'true';
 await viteBuild({build: {outDir: '.amplify-hosting/static', emptyOutDir: true}});
 // The prototype's runtime map config and demo photos must not enter the new installation.
 await rm('.amplify-hosting/static/maps-config.json', {force: true});
 await rm('.amplify-hosting/static/demo', {recursive: true, force: true});
 await cp('.amplify-hosting/static/index.html', `${compute}/index.html`);
+await cp('public/data/national/catalog', `${compute}/catalog`, {recursive: true});
 await writeFile(`${compute}/aws-config.json`, JSON.stringify(publicConfig));
 await bundle({entryPoints: ['server/aws/index.mjs'], bundle: true, format: 'esm', platform: 'node', target: 'node22', outfile: `${compute}/server.mjs`, banner: {js: "import {createRequire as __createRequire} from 'node:module'; const require = __createRequire(import.meta.url);"}});
 const manifest = {version: 1, framework: {name: 'WaterWiki', version: '1.0.0'}, routes: [
